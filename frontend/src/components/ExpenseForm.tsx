@@ -2,11 +2,14 @@
  * Form component for adding/editing expenses
  */
 
-import React from "react";
+import React, { useEffect } from "react";
 import { ExpenseFormData } from "../types";
 import { EXPENSE_CATEGORIES } from "../constants/categories";
 import { TextField, SelectBox, Button } from "../vibes";
 import { useExpenseForm } from "../hooks/useExpenseForm";
+import { DynamicSelectBox } from "../vibes/DynamicSelectBox";
+import { createCategory } from "../services/api";
+import useCategory from "../hooks/useCategory";
 
 interface ExpenseFormProps {
   initialData?: Partial<ExpenseFormData>;
@@ -27,6 +30,12 @@ export function ExpenseForm({
       onSubmit,
     });
 
+  const category = useCategory();
+
+  useEffect(() => {
+    category.loadCategories();
+  }, [])
+
   const formStyle: React.CSSProperties = {
     display: "flex",
     flexDirection: "column",
@@ -39,10 +48,23 @@ export function ExpenseForm({
     marginTop: "0.5rem",
   };
 
-  const categoryOptions = EXPENSE_CATEGORIES.map((category) => ({
-    value: category,
-    label: category,
-  }));
+  const handleOptionAdded = (newOpt: {
+    value: string;
+    label: string;
+  }) => {
+    if (newOpt.label.trim()) {
+      if (!category.categories.includes(newOpt.label)) {
+        createCategory(newOpt.label).then(() => {
+          category.loadCategories();
+        }).catch((err) => {
+          console.error("Error creating category:", err);
+        });
+      }
+      else {
+        handleChange("category", newOpt.value);
+      }
+    }
+  }
 
   return (
     <form onSubmit={handleSubmit} style={formStyle}>
@@ -69,11 +91,12 @@ export function ExpenseForm({
         required
       />
 
-      <SelectBox
+      <DynamicSelectBox
         label="Category"
-        options={categoryOptions}
+        options={category.categories.map((cat) => ({ value: cat, label: cat }))}
         value={formData.category}
         onChange={(e) => handleChange("category", e.target.value)}
+        onOptionAdded={handleOptionAdded}
         error={errors.category}
         fullWidth
         required
@@ -82,6 +105,7 @@ export function ExpenseForm({
       <TextField
         label="Date"
         type="date"
+        max={new Date().toISOString().split("T")[0]}
         value={formData.date}
         onChange={(e) => handleChange("date", e.target.value)}
         error={errors.date}
